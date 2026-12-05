@@ -22,6 +22,7 @@ body{background:var(--sky);color:var(--ink);font-family:var(--font);overflow:hid
 .hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;
   padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px, env(safe-area-inset-right,0px)) 0 max(16px, env(safe-area-inset-left,0px));pointer-events:none;}
 .snd{position:fixed;z-index:6;top:calc(env(safe-area-inset-top,0px) + 86px);right:max(16px, env(safe-area-inset-right,0px));width:46px;height:46px;border-radius:50%;border:3px solid var(--white);background:var(--navy);font-size:22px;line-height:1;padding:0;cursor:pointer;}
+.ver{margin-top:8px;font-size:12px;opacity:.45;text-align:center;}
 .pill{background:var(--navy);color:var(--white);border:3px solid var(--white);border-radius:999px;
   padding:4px 16px;font-weight:900;font-size:20px;white-space:nowrap;display:flex;align-items:center;gap:8px;
   box-shadow:0 3px 0 rgba(0,0,0,.25);}
@@ -96,6 +97,7 @@ body{background:var(--sky);color:var(--ink);font-family:var(--font);overflow:hid
     <img class="hero" id="heroImg" alt="いくら">
     <button class="btn" id="startBtn">はじめる</button>
     <button class="btn sec" id="contBtn" hidden>つづき（ステージ <span id="contLv">2</span>）</button>
+    <div class="ver">ばん 8</div>
   </div>
 </div>
 
@@ -166,24 +168,40 @@ const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
 const MEL = [72,0,76,79, 76,0,72,0, 74,0,77,81, 79,0,0,0, 76,0,79,84, 83,0,79,0, 77,76,74,72, 74,0,0,0,
              72,0,76,79, 76,0,72,0, 74,0,77,81, 79,0,77,76, 74,0,76,77, 79,77,76,74, 72,0,67,0, 72,0,0,0];
 const BAS = [48,55,48,55, 53,60,53,60, 50,57,50,57, 55,62,55,62];
-let bgm = { on: false, step: 0, next: 0, timer: null };
-function bgmStart(){
-  try{ audio(); }catch(_){ return; }
-  bgm.on = true; bgm.step = 0; bgm.next = ac.currentTime + 0.1;
-  if(!bgm.timer) bgm.timer = setInterval(bgmTick, 60);
-}
-function bgmStop(){ bgm.on = false; }
-function bgmTick(){
-  if(!bgm.on || !ac) return;
-  const spb = 60 / 150 / 2;                       // 8分音符の長さ（テンポ150）
-  if(bgm.next < ac.currentTime) bgm.next = ac.currentTime + 0.05;   // 裏に回って戻ったとき、まとめて鳴らさない
-  while(bgm.next < ac.currentTime + 0.25){
-    const i = bgm.step % MEL.length, t = bgm.next;
-    if(MEL[i]) tone(NOTE(MEL[i]), NOTE(MEL[i]), t, spb * 0.9, 'square', 0.11);
-    if(i % 2 === 0) tone(NOTE(BAS[(i / 2) % BAS.length] + 12), NOTE(BAS[(i / 2) % BAS.length] + 12), t, spb * 1.4, 'square', 0.06);   // スマホのスピーカーでも聞こえる高さ
-    if(i % 4 === 2) tone(2400, 1800, t, 0.03, 'square', 0.03);
-    bgm.step++; bgm.next += spb;
+// 曲を先に1本の音のかたまりに作り、くり返し流す（タイマーにたよらない）
+let bgm = { on: false, buf: null, src: null };
+function bgmBuild(){
+  const sr = ac.sampleRate, spb = 60 / 150 / 2, n = MEL.length, len = Math.floor(n * spb * sr);
+  const buf = ac.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  const add = (f, t0, dur, vol, wave) => {
+    const s0 = Math.floor(t0 * sr), s1 = Math.min(len, s0 + Math.floor(dur * sr));
+    for(let k = s0; k < s1; k++){
+      const t = (k - s0) / sr, ph = (t * f) % 1;
+      const v = wave === 'sq' ? (ph < 0.5 ? 1 : -1) : (ph < 0.5 ? 4 * ph - 1 : 3 - 4 * ph);
+      const env = Math.min(1, t / 0.008) * Math.exp(-t * 4.5);
+      d[k] += v * vol * env;
+    }
+  };
+  for(let i = 0; i < n; i++){
+    const t = i * spb;
+    if(MEL[i]) add(NOTE(MEL[i]), t, spb * 0.92, 0.16, 'sq');
+    if(i % 2 === 0){ const b = BAS[(i / 2) % BAS.length] + 12; add(NOTE(b), t, spb * 1.5, 0.22, 'tri'); }
+    if(i % 4 === 2) add(3000, t, 0.025, 0.05, 'sq');
   }
+  return buf;
+}
+function bgmStart(){
+  try{
+    audio(); bgmStop();
+    if(!bgm.buf) bgm.buf = bgmBuild();
+    const src = ac.createBufferSource(); src.buffer = bgm.buf; src.loop = true;
+    src.connect(master); src.start(ac.currentTime + 0.05);
+    bgm.src = src; bgm.on = true;
+  }catch(e){}
+}
+function bgmStop(){
+  bgm.on = false;
+  if(bgm.src){ try{ bgm.src.stop(); }catch(_){} bgm.src = null; }
 }
 function setMute(m){
   muted = m; try{ localStorage.setItem('ikura-mute', m ? '1' : '0'); }catch(_){}
@@ -565,7 +583,7 @@ function draw(){
 }
 function roundRect(x, y, w, h, r){ cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
 
-if(location.hash === '#debug') window.__g = { get L(){ return L; }, get P(){ return P; }, start: startLevel, get snd(){ return { ac: ac && ac.state, bgm: bgm.on, step: bgm.step, muted, t: ac && ac.currentTime }; } };
+if(location.hash === '#debug') window.__g = { get L(){ return L; }, get P(){ return P; }, start: startLevel, get snd(){ return { ac: ac && ac.state, bgm: bgm.on, src: !!bgm.src, len: bgm.buf && bgm.buf.duration, muted, t: ac && ac.currentTime }; } };
 // タイトルの うしろでも 景色を うごかす
 L = buildLevel(1); P = { x: 60, y: GY - PH, vy: 0, onGround: true, jumps: 0, inv: 0, kb: 0, done: false };
 let last = performance.now();
