@@ -146,10 +146,12 @@ function audio(){
     master = ac.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ac.destination);
     const b = ac.createBuffer(1, 1, 22050), src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination); src.start(0);
   }
-  if(ac.state === 'suspended') ac.resume();
+  if(ac.state !== 'running' && ac.resume) ac.resume().catch(()=>{});
   return ac;
 }
-['pointerdown','touchend','keydown'].forEach(t => addEventListener(t, () => { try{ audio(); }catch(_){} }, { passive: true }));
+// iPhone は指を離したとき（touchend / click）でないと音を出せない
+['touchend','click','keydown'].forEach(t => addEventListener(t, () => { try{ audio(); }catch(_){} }, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if(!document.hidden && ac && ac.state !== 'running') ac.resume().catch(()=>{}); });
 function tone(f1, f2, t, dur, type, vol){
   const o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f1, t); if(f2 !== f1) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
@@ -177,9 +179,9 @@ function bgmTick(){
   if(bgm.next < ac.currentTime) bgm.next = ac.currentTime + 0.05;   // 裏に回って戻ったとき、まとめて鳴らさない
   while(bgm.next < ac.currentTime + 0.25){
     const i = bgm.step % MEL.length, t = bgm.next;
-    if(MEL[i]) tone(NOTE(MEL[i]), NOTE(MEL[i]), t, spb * 0.9, 'square', 0.045);
-    if(i % 2 === 0) tone(NOTE(BAS[(i / 2) % BAS.length]), NOTE(BAS[(i / 2) % BAS.length]), t, spb * 1.6, 'triangle', 0.11);
-    if(i % 4 === 2) tone(2400, 1800, t, 0.03, 'square', 0.012);
+    if(MEL[i]) tone(NOTE(MEL[i]), NOTE(MEL[i]), t, spb * 0.9, 'square', 0.11);
+    if(i % 2 === 0) tone(NOTE(BAS[(i / 2) % BAS.length] + 12), NOTE(BAS[(i / 2) % BAS.length] + 12), t, spb * 1.4, 'square', 0.06);   // スマホのスピーカーでも聞こえる高さ
+    if(i % 4 === 2) tone(2400, 1800, t, 0.03, 'square', 0.03);
     bgm.step++; bgm.next += spb;
   }
 }
