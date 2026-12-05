@@ -21,6 +21,7 @@ body{background:var(--sky);color:var(--ink);font-family:var(--font);overflow:hid
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;}
 .hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;
   padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px, env(safe-area-inset-right,0px)) 0 max(16px, env(safe-area-inset-left,0px));pointer-events:none;}
+.snd{position:fixed;z-index:6;top:calc(env(safe-area-inset-top,0px) + 86px);right:max(16px, env(safe-area-inset-right,0px));width:46px;height:46px;border-radius:50%;border:3px solid var(--white);background:var(--navy);font-size:22px;line-height:1;padding:0;cursor:pointer;}
 .pill{background:var(--navy);color:var(--white);border:3px solid var(--white);border-radius:999px;
   padding:4px 16px;font-weight:900;font-size:20px;white-space:nowrap;display:flex;align-items:center;gap:8px;
   box-shadow:0 3px 0 rgba(0,0,0,.25);}
@@ -78,6 +79,7 @@ body{background:var(--sky);color:var(--ink);font-family:var(--font);overflow:hid
     <button class="act" id="bSword" aria-label="けん"><span class="ic">⚔</span><span class="tx">けん</span></button>
   </div>
 </div>
+<button class="snd" id="snd" aria-label="おと">🔊</button>
 <div class="hearts" id="hearts" hidden><span class="h">♥</span><span class="h">♥</span><span class="h">♥</span></div>
 <div class="screen fail" id="fail" hidden>
   <div class="card">
@@ -135,15 +137,56 @@ function resize(){
 addEventListener('resize', resize); resize();
 
 // ---- 音 ----
-let ac = null;
+let ac = null, master = null, muted = false;
+try{ muted = localStorage.getItem('ikura-mute') === '1'; }catch(_){}
+function audio(){
+  if(!ac){
+    try{ if(navigator.audioSession) navigator.audioSession.type = 'playback'; }catch(_){}   // iPhone のマナーモードでも鳴らす
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ac.destination);
+    const b = ac.createBuffer(1, 1, 22050), src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination); src.start(0);
+  }
+  if(ac.state === 'suspended') ac.resume();
+  return ac;
+}
+['pointerdown','touchend','keydown'].forEach(t => addEventListener(t, () => { try{ audio(); }catch(_){} }, { passive: true }));
+function tone(f1, f2, t, dur, type, vol){
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f1, t); if(f2 !== f1) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
 function beep(f1, f2, dur, type='square', vol=0.08){
-  try{
-    if(!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
-    o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
-  }catch(e){}
+  try{ audio(); tone(f1, f2, ac.currentTime, dur, type, vol * 2.2); }catch(e){}
+}
+// BGM：明るい8小節をくり返す
+const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+const MEL = [72,0,76,79, 76,0,72,0, 74,0,77,81, 79,0,0,0, 76,0,79,84, 83,0,79,0, 77,76,74,72, 74,0,0,0,
+             72,0,76,79, 76,0,72,0, 74,0,77,81, 79,0,77,76, 74,0,76,77, 79,77,76,74, 72,0,67,0, 72,0,0,0];
+const BAS = [48,55,48,55, 53,60,53,60, 50,57,50,57, 55,62,55,62];
+let bgm = { on: false, step: 0, next: 0, timer: null };
+function bgmStart(){
+  try{ audio(); }catch(_){ return; }
+  bgm.on = true; bgm.step = 0; bgm.next = ac.currentTime + 0.1;
+  if(!bgm.timer) bgm.timer = setInterval(bgmTick, 60);
+}
+function bgmStop(){ bgm.on = false; }
+function bgmTick(){
+  if(!bgm.on || !ac) return;
+  const spb = 60 / 150 / 2;                       // 8分音符の長さ（テンポ150）
+  if(bgm.next < ac.currentTime) bgm.next = ac.currentTime + 0.05;   // 裏に回って戻ったとき、まとめて鳴らさない
+  while(bgm.next < ac.currentTime + 0.25){
+    const i = bgm.step % MEL.length, t = bgm.next;
+    if(MEL[i]) tone(NOTE(MEL[i]), NOTE(MEL[i]), t, spb * 0.9, 'square', 0.045);
+    if(i % 2 === 0) tone(NOTE(BAS[(i / 2) % BAS.length]), NOTE(BAS[(i / 2) % BAS.length]), t, spb * 1.6, 'triangle', 0.11);
+    if(i % 4 === 2) tone(2400, 1800, t, 0.03, 'square', 0.012);
+    bgm.step++; bgm.next += spb;
+  }
+}
+function setMute(m){
+  muted = m; try{ localStorage.setItem('ikura-mute', m ? '1' : '0'); }catch(_){}
+  if(master) master.gain.value = m ? 0 : 1;
+  $('snd').textContent = m ? '🔇' : '🔊';
 }
 const sfx = {
   jump(){ beep(380, 760, .15); },
@@ -199,7 +242,7 @@ let L, P, state = 'title', camX = 0, time = 0, got = 0, hintShown = true, fx = [
 function startLevel(n){
   L = buildLevel(n);
   P = { x: 60, y: GY - PH, vy: 0, onGround: true, jumps: 0, inv: 0, kb: 0, tilt: 0, done: false, celebrate: 0, swing: 0, scool: 0, guard: false, hearts: 3 };
-  drawHearts(); $('hearts').hidden = false; $('fail').hidden = true;
+  drawHearts(); $('hearts').hidden = false; $('fail').hidden = true; bgmStart();
   camX = 0; got = 0; fx = [];
   $('lv').textContent = n; $('cnt').textContent = 0;
   $('clear').hidden = true; $('title').hidden = true; $('pad').hidden = false;
@@ -214,7 +257,7 @@ function drawHearts(){ [...$('hearts').children].forEach((h, i) => h.classList.t
 function ouch(){
   P.hearts--; drawHearts();
   if(P.hearts <= 0){
-    state = 'fail'; setGuard(false); $('pad').hidden = true; $('hint').style.opacity = 0;
+    state = 'fail'; bgmStop(); setGuard(false); $('pad').hidden = true; $('hint').style.opacity = 0;
     setTimeout(() => { $('fail').hidden = false; }, 500);
   }
 }
@@ -263,6 +306,8 @@ $('startBtn').onclick = () => { beep(600,900,.1); startLevel(1); };
 $('contBtn').onclick = () => { beep(600,900,.1); startLevel(store.get()); };
 $('retryBtn').onclick = () => { beep(600,900,.1); startLevel(L.n); };
 $('nextBtn').onclick = () => { $('pad').hidden = false; beep(600,900,.1); startLevel(L.n + 1); };
+$('snd').addEventListener('pointerdown', e => { e.stopPropagation(); }); $('snd').onclick = () => { setMute(!muted); if(!muted) beep(600,900,.1); };
+setMute(muted);
 (function initTitle(){ const b = store.get(); if(b > 1){ $('contBtn').hidden = false; $('contLv').textContent = b; } })();
 
 // ---- 動き ----
@@ -356,7 +401,7 @@ function update(dt){
       const total = L.coins.length;
       const ratio = total ? (L.coins.filter(c=>c.got).length / total) : 1;
       $('stars').textContent = ratio >= .9 ? '★★★' : ratio >= .5 ? '★★☆' : '★☆☆';
-      $('got').textContent = got; $('clear').hidden = false; $('pad').hidden = true; setGuard(false); state = 'clear';
+      $('got').textContent = got; $('clear').hidden = false; $('pad').hidden = true; setGuard(false); state = 'clear'; bgmStop();
     }, 1500);
   }
 
@@ -518,7 +563,7 @@ function draw(){
 }
 function roundRect(x, y, w, h, r){ cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
 
-if(location.hash === '#debug') window.__g = { get L(){ return L; }, get P(){ return P; }, start: startLevel };
+if(location.hash === '#debug') window.__g = { get L(){ return L; }, get P(){ return P; }, start: startLevel, get snd(){ return { ac: ac && ac.state, bgm: bgm.on, step: bgm.step, muted, t: ac && ac.currentTime }; } };
 // タイトルの うしろでも 景色を うごかす
 L = buildLevel(1); P = { x: 60, y: GY - PH, vy: 0, onGround: true, jumps: 0, inv: 0, kb: 0, done: false };
 let last = performance.now();
