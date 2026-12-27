@@ -97,7 +97,7 @@ body{background:var(--sky);color:var(--ink);font-family:var(--font);overflow:hid
     <img class="hero" id="heroImg" alt="いくら">
     <button class="btn" id="startBtn">はじめる</button>
     <button class="btn sec" id="contBtn" hidden>つづき（ステージ <span id="contLv">2</span>）</button>
-    <div class="ver">ばん 13</div>
+    <div class="ver">ばん 14</div>
   </div>
 </div>
 
@@ -349,6 +349,16 @@ $('retryBtn').onclick = () => { beep(600,900,.1); startLevel(L.n); };
 $('nextBtn').onclick = () => { $('pad').hidden = false; beep(600,900,.1); startLevel(L.n + 1); };
 $('snd').addEventListener('pointerdown', e => { e.stopPropagation(); }); $('snd').onclick = () => { setMute(!muted); if(!muted) beep(600,900,.1); };
 setMute(muted);
+// 新しい版が出ていたら、自分で入れ替わる（GitHub のページだけ。iPhone が古い版を覚えていても大丈夫）
+(function autoUpdate(){
+  if(!/github\.io$/.test(location.hostname)) return;
+  const mine = 14;
+  const check = () => fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
+    const m = t.match(/ばん (\d+)</); const v = m ? +m[1] : 0;
+    if(v > mine && state !== 'play') location.replace(location.pathname + '?v=' + v);
+  }).catch(() => {});
+  check(); document.addEventListener('visibilitychange', () => { if(!document.hidden) check(); });
+})();
 (function initTitle(){ const b = store.get(); if(b > 1){ $('contBtn').hidden = false; $('contLv').textContent = b; } })();
 
 // ---- 動き ----
