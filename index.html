@@ -97,7 +97,7 @@ body{background:var(--sky);color:var(--ink);font-family:var(--font);overflow:hid
     <img class="hero" id="heroImg" alt="いくら">
     <button class="btn" id="startBtn">はじめる</button>
     <button class="btn sec" id="contBtn" hidden>つづき（ステージ <span id="contLv">2</span>）</button>
-    <div class="ver">ばん 12</div>
+    <div class="ver">ばん 13</div>
   </div>
 </div>
 
@@ -236,25 +236,25 @@ const store = {
 function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function buildLevel(n){
   const r = rng(n * 7919 + 13);
-  const L = { n, speed: Math.min(260 + (n-1)*22, 440), ground: [], plats: [], coins: [], enemies: [], shots: [], items: [], len: Math.min(2200 + n*450, 7000) };
+  const L = { n, speed: Math.min(300 + (n-1)*25, 480), ground: [], plats: [], coins: [], enemies: [], shots: [], items: [], len: Math.min(2800 + n*500, 8500) };
   let segStart = -600, cur = 700;
   const coin = (x, y) => L.coins.push({ x, y, got: false, t: r()*6 });
   while(cur < L.len){
     const k = r();
-    if(k < 0.32){ // あな
-      const gw = 90 + r() * Math.min(60 + n*16, 150);
+    if(k < 0.36){ // あな
+      const gw = 110 + r() * Math.min(80 + n*16, 170);
       L.ground.push([segStart, cur]);
       for(let i=0;i<3;i++){ const t=(i+1)/4; coin(cur + gw*t - 10 + (i-1)*30, GY - 150 - Math.sin(Math.PI*t)*40); }
       segStart = cur + gw; cur += gw + 260;
-    } else if(k < 0.62){ // てき（ステージ1から）
-      if(n >= 4 && ((n === 4 && !L.enemies.length) || r() < 0.3)){ // こんぼうくん：「！」のあと とびかかってくる。けん・ふむ で 1かい
+    } else if(k < 0.72){ // てき（ステージ1から）
+      if(n >= 3 && ((n === 3 && !L.enemies.length) || r() < 0.35)){ // こんぼうくん：「！」のあと とびかかってくる。けん・ふむ で 1かい
         L.enemies.push({ kind: 'club', x: cur + 170, bx: cur + 170, y: GY - 150, w: 76, h: 150, alive: true, ph: r()*6, dead: 0, vy: 0, vx: 0, spin: 0, air: false, cool: 0.3, st: 'idle', t: 0 });
       } else
-      if(n >= 3 && ((n === 3 && !L.enemies.length) || r() < 0.45)){ // つめおめん：近づくと「！」のあと ツメで とびかかる。けんは 2かい
+      if(n >= 2 && ((n === 2 && !L.enemies.length) || r() < 0.45)){ // つめおめん：近づくと「！」のあと ツメで とびかかる。けんは 2かい
         L.enemies.push({ kind: 'mask', x: cur + 160, bx: cur + 160, y: GY - 150, w: 80, h: 150, alive: true, ph: r()*6, dead: 0, vy: 0, spin: 0, hp: 2, hit: 0, st: 'idle', t: 0 });
       } else
       L.enemies.push({ kind: 'mascot', x: cur + 140, bx: cur + 140, y: GY - 104, w: 72, h: 104, alive: true, ph: r()*6, range: 60, dead: 0, vy: 0, spin: 0, cool: 1.5 + r()*2, mouth: 0 });
-      cur += 380;
+      cur += 320;
     } else if(k < 0.75 && n >= 2){ // うきしま
       const w = 170 + r()*60, y = GY - 135;
       L.plats.push({ x: cur, y, w });
@@ -267,7 +267,7 @@ function buildLevel(n){
     }
   }
   // バター：とると ハートが 1つ もどる（ジャンプしないと とれない 高さ）
-  const nb = Math.max(1, Math.floor(L.len / 2200));
+  const nb = Math.max(1, Math.floor(L.len / 3200));
   for(let i = 0; i < nb; i++){
     let x = (i + 0.6) * L.len / nb;
     for(let tries = 0; tries < 20 && !L.ground.some(([a, z]) => x > a + 40 && x < z - 40); tries++) x += 60;
@@ -289,7 +289,7 @@ function startLevel(n){
   $('clear').hidden = true; $('title').hidden = true; $('pad').hidden = false;
   state = 'play';
   const h = $('hint');
-  h.textContent = n === 1 ? 'タップで ジャンプ！' : n === 2 ? 'たまは まもるで ふせごう！' : n === 3 ? 'つめおめんは けんで 2かい！' : n === 4 ? 'こんぼうくんは とんでくるよ！' : 'ステージ ' + n + ' スタート！';
+  h.textContent = n === 1 ? 'タップで ジャンプ！' : n === 2 ? 'つめおめんは けんで 2かい！' : n === 3 ? 'こんぼうくんは とんでくるよ！' : 'ステージ ' + n + ' スタート！';
   h.hidden = false; h.style.opacity = 1; hintShown = true;
   setTimeout(()=>{ if(n>1) h.style.opacity = 0; }, 2600);
 }
@@ -364,7 +364,7 @@ function update(dt){
       e.warn = false;
       if(e.air){
         e.vy += GRAV*dt; e.y += e.vy*dt; e.x += e.vx*dt;
-        if(e.y >= GY - e.h){ e.y = GY - e.h; e.air = false; e.vx = 0; e.cool = 1.2; beep(150, 60, .2, 'square', .1); puff(e.x + e.w/2, GY, '#c9a46a', 8); }
+        if(e.y >= GY - e.h){ e.y = GY - e.h; e.air = false; e.vx = 0; e.cool = 0.85; beep(150, 60, .2, 'square', .1); puff(e.x + e.w/2, GY, '#c9a46a', 8); }
       } else {
         e.cool -= dt;
         if(e.st === 'warn'){
@@ -385,7 +385,7 @@ function update(dt){
       e.warn = false;
       if(e.st === 'idle'){ e.x = e.bx + Math.sin(time*1.0 + e.ph) * 30; if(dist < 215 && dist > -20){ e.st = 'warn'; e.t = 0.45; } }
       else if(e.st === 'warn'){ e.warn = true; e.t -= dt; if(e.t <= 0){ e.st = 'lunge'; e.t = 0.38; beep(700, 200, .2, 'sawtooth', .07); } }
-      else if(e.st === 'lunge'){ e.x -= (520 + L.n*12) * dt; e.t -= dt; if(e.t <= 0){ e.st = 'rest'; e.t = 1.0; } }
+      else if(e.st === 'lunge'){ e.x -= (580 + L.n*14) * dt; e.t -= dt; if(e.t <= 0){ e.st = 'rest'; e.t = 0.7; } }
       else if(e.st === 'rest'){ e.t -= dt; if(e.t <= 0){ e.st = 'idle'; e.bx = e.x; e.ph = -time; } }
       continue;
     }
@@ -396,10 +396,11 @@ function update(dt){
       // 画面に入ったら、遠くから すぐ たまを はく（「！」で合図してから）
       const dist = e.x - (P.x + PW);
       e.warn = false;
-      if(L.n >= 2 && dist < 450 && dist > 90){
+      if(dist < 450 && dist > 90){   // たまは ステージ1から
         if(!e.seen){ e.seen = true; e.cool = 0.6; }
         e.cool -= dt; e.warn = e.cool < 0.42;
-        if(e.cool <= 0){ e.cool = Math.max(0.9, 1.9 - L.n*0.08); e.mouth = .3; L.shots.push({ x: e.x + 6, y: e.y + 26, vx: -(160 + L.n*10), live: true }); beep(260, 180, .15, 'square', .06); }
+        if(e.cool <= 0){ e.cool = Math.max(0.7, 1.5 - L.n*0.08); e.mouth = .3; L.shots.push({ x: e.x + 6, y: e.y + 26, vx: -(220 + L.n*12), live: true }); beep(260, 180, .15, 'square', .06);
+          if(!L.shotHint){ L.shotHint = true; const h = $('hint'); h.textContent = 'たまは まもるで ふせごう！'; h.hidden = false; h.style.opacity = 1; clearTimeout(h._t); h._t = setTimeout(() => h.style.opacity = 0, 1800); } }
       }
     } else { e.dead += dt; e.vy += GRAV*dt; e.y += e.vy*dt; e.x += 260*dt; e.spin += dt*10; }
   }
@@ -479,7 +480,7 @@ function update(dt){
         else e.bx += 60;
         sfx.block(); puff(P.x + PW + 10, P.y + PH/2, '#9fd0ff', 6);
       }
-      else if(P.inv <= 0){ P.inv = 1.3; P.kb = .35; P.vy = -380; sfx.hurt(); ouch(); }
+      else if(P.inv <= 0){ P.inv = 1.0; P.kb = .35; P.vy = -380; sfx.hurt(); ouch(); }
     }
   }
   for(const b of L.shots){
@@ -488,7 +489,7 @@ function update(dt){
     if(b.x > P.x - 4 && b.x < P.x + PW + 30 && b.y > P.y && b.y < P.y + PH){
       b.live = false;
       if(P.guard){ sfx.block(); puff(b.x, b.y, '#9fd0ff', 10); }
-      else if(P.inv <= 0){ P.inv = 1.3; P.kb = .3; P.vy = -300; sfx.hurt(); puff(b.x, b.y, '#ffb14a', 8); ouch(); }
+      else if(P.inv <= 0){ P.inv = 1.0; P.kb = .3; P.vy = -300; sfx.hurt(); puff(b.x, b.y, '#ffb14a', 8); ouch(); }
     }
   }
   // ゴール
